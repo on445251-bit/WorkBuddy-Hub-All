@@ -102,13 +102,16 @@ jobs:
         working-directory: Windows
         run: chmod +x build.sh package.sh && ./package.sh
 
+      # PowerShell rather than zip: the Windows runner has no zip binary, and
+      # Compress-Archive is always present.
       - name: Name the artefact
-        shell: bash
+        shell: pwsh
         run: |
-          SHA=$(git rev-parse --short HEAD)
-          cd Windows/build/dist
-          ( cd WorkBuddyHub && zip -qr "../wbhub-${SHA}-windows.zip" . )
-          ls -la "wbhub-${SHA}-windows.zip"
+          $sha = git rev-parse --short HEAD
+          $out = "Windows/build/dist/wbhub-$sha-windows.zip"
+          if (Test-Path $out) { Remove-Item $out }
+          Compress-Archive -Path "Windows/build/dist/WorkBuddyHub/*" -DestinationPath $out
+          Get-Item $out | Select-Object Name, Length
 
       - uses: actions/upload-artifact@v4
         with:
