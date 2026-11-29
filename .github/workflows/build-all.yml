@@ -1,0 +1,139 @@
+name: build-all
+
+# Builds every variant and uploads each artefact, so a change to the shared
+# protocol layer is verified on all three at once. The Android build is the
+# only one that needs an SDK; the other two compile with the compiler kept in
+# their own lib/ directory, which is why they run here rather than locally.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install platform 35
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" | tail -2
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      # The unit tests are the contract for the protocol adapters and the
+      # stream decoder; running them here is the point of building in CI.
+      - name: Unit tests
+        working-directory: Android
+        run: ./gradlew testDebugUnitTest --no-daemon
+
+      - name: Build debug APK
+        working-directory: Android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Upload test report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test-report
+          path: Android/app/build/reports/tests/
+          if-no-files-found: ignore
+
+      - name: Name the artefact
+        run: |
+          SHA=$(git rev-parse --short HEAD)
+          cp Android/app/build/outputs/apk/debug/app-debug.apk "wbhub-${SHA}-debug.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wbhub-android
+          path: wbhub-*-debug.apk
+          if-no-files-found: error
+
+  windows:
+    name: Windows app image
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # build.sh is a bash script; Git Bash is what the project was developed
+      # against, and it is the shell this step already provides.
+      - name: Build
+        shell: bash
+        working-directory: Windows
+        run: ./build.sh
+
+      - name: Package
+        shell: bash
+        working-directory: Windows
+        run: ./package.sh
+
+      - name: Name the artefact
+        shell: bash
+        run: |
+          SHA=$(git rev-parse --short HEAD)
+          cd Windows/build/dist
+          ( cd WorkBuddyHub && zip -qr "../wbhub-${SHA}-windows.zip" . )
+          ls -la "wbhub-${SHA}-windows.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wbhub-windows
+          path: Windows/build/dist/wbhub-*-windows.zip
+          if-no-files-found: error
+
+  linux:
+    name: Linux tarball
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Build and package
+        working-directory: Linux
+        run: ./package.sh
+
+      # Exercises the packaged launcher rather than the class files: the jar,
+      # the launcher and the bundled service file are what actually ship.
+      - name: Smoke test the package
+        working-directory: Linux
+        run: |
+          tar xzf build/dist/workbuddy-hub-1.0.0.tar.gz -C build/dist
+          ./build/dist/workbuddy-hub/wbhub --version | tee /tmp/ver.txt
+          grep -q "WorkBuddy Hub" /tmp/ver.txt
+
+      - name: Name the artefact
+        run: |
+          SHA=$(git rev-parse --short HEAD)
+          cp Linux/build/dist/workbuddy-hub-1.0.0.tar.gz "wbhub-${SHA}-linux.tar.gz"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wbhub-linux
+          path: wbhub-*-linux.tar.gz
+          if-no-files-found: error

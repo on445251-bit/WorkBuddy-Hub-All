@@ -1,0 +1,30 @@
+#!/bin/sh
+# Runs the jar with the JVM beside it when one was bundled, and the system one
+# otherwise.
+#
+# POSIX sh rather than bash: this is the file that has to work on the smallest
+# install, and nothing here needs more than sh provides.
+set -eu
+
+DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+
+if [ -x "$DIR/runtime/bin/java" ]; then
+  JAVA="$DIR/runtime/bin/java"
+elif [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/java" ]; then
+  JAVA="$JAVA_HOME/bin/java"
+elif command -v java >/dev/null 2>&1; then
+  JAVA=java
+else
+  echo "找不到 java：请安装 JRE 21 或更新版本，或设置 JAVA_HOME" >&2
+  exit 1
+fi
+
+# file.encoding and stdout.encoding are set explicitly because a Linux locale
+# without UTF-8 turns every Chinese label into question marks, and the default
+# is chosen from the locale rather than from what the terminal can display.
+exec "$JAVA" \
+  -Dfile.encoding=UTF-8 \
+  -Dstdout.encoding=UTF-8 \
+  -Dstderr.encoding=UTF-8 \
+  -Xmx384m \
+  -jar "$DIR/wbhub.jar" "$@"

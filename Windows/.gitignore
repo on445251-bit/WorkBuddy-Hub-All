@@ -1,0 +1,6 @@
+# build output
+build/
+
+# the compiler and dependency jars are committed on purpose: the build needs
+# no network and no Gradle, which is the whole point of build.sh
+!lib/

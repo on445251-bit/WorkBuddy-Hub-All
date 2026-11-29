@@ -1,0 +1,21 @@
+[Unit]
+Description=WorkBuddy Hub
+Documentation=https://github.com/xc3qaq/WorkBuddy-Hub-Android
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# --headless because a service has no terminal to draw on; the admin page is
+# how it is managed from here.
+ExecStart=__APP__ --headless
+Environment=WBHUB_HOME=%h/.local/share/workbuddy-hub
+Restart=on-failure
+RestartSec=3
+# The endpoint holds an account credential; it has no business writing outside
+# its own data directory.
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target
