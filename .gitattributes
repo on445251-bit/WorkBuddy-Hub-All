@@ -1,0 +1,20 @@
+# Shell scripts must stay LF even when the tree is edited on Windows: a CRLF
+# shebang makes the kernel look for an interpreter named "/bin/sh\r", which is
+# what a Windows checkout of this repository produced before this file existed.
+*.sh          text eol=lf
+gradlew       text eol=lf
+*/gradlew     text eol=lf
+dist/wbhub    text eol=lf
+*/dist/wbhub  text eol=lf
+wbhub         text eol=lf
+
+*.bat         text eol=crlf
+*.service     text eol=lf
+
+*.kt          text
+*.kts         text
+*.java        text
+*.md          text
+*.json        text
+*.yml         text
+*.properties  text
