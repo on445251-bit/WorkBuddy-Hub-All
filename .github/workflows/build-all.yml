@@ -26,11 +26,25 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      # ubuntu-latest ships a populated Android SDK, so nothing needs to be
+      # installed here. android-actions/setup-android@v3 is deliberately not
+      # used: it still tries to fetch the `tools` package, which Google removed
+      # from the repository, and that fails before any project step runs.
+      - name: Locate the Android SDK
+        run: |
+          echo "ANDROID_HOME=${ANDROID_HOME:-/usr/local/lib/android/sdk}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${ANDROID_HOME:-/usr/local/lib/android/sdk}" >> "$GITHUB_ENV"
+          ls "${ANDROID_HOME:-/usr/local/lib/android/sdk}/platforms" || true
 
-      - name: Install platform 35
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" | tail -2
+      - name: Install platform 35 if the image lacks it
+        run: |
+          if [ ! -d "$ANDROID_HOME/platforms/android-35" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" | tail -2
+          else
+            echo "android-35 already present"
+          fi
+
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -39,11 +53,11 @@ jobs:
       # stream decoder; running them here is the point of building in CI.
       - name: Unit tests
         working-directory: Android
-        run: ./gradlew testDebugUnitTest --no-daemon
+        run: chmod +x gradlew && ./gradlew testDebugUnitTest --no-daemon
 
       - name: Build debug APK
         working-directory: Android
-        run: ./gradlew assembleDebug --no-daemon
+        run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
 
       - name: Upload test report on failure
         if: failure()
@@ -81,12 +95,12 @@ jobs:
       - name: Build
         shell: bash
         working-directory: Windows
-        run: ./build.sh
+        run: chmod +x build.sh package.sh && ./build.sh
 
       - name: Package
         shell: bash
         working-directory: Windows
-        run: ./package.sh
+        run: chmod +x build.sh package.sh && ./package.sh
 
       - name: Name the artefact
         shell: bash
@@ -116,7 +130,7 @@ jobs:
 
       - name: Build and package
         working-directory: Linux
-        run: ./package.sh
+        run: chmod +x build.sh package.sh && ./package.sh
 
       # Exercises the packaged launcher rather than the class files: the jar,
       # the launcher and the bundled service file are what actually ship.
@@ -124,6 +138,7 @@ jobs:
         working-directory: Linux
         run: |
           tar xzf build/dist/workbuddy-hub-1.0.0.tar.gz -C build/dist
+          chmod +x ./build/dist/workbuddy-hub/wbhub
           ./build/dist/workbuddy-hub/wbhub --version | tee /tmp/ver.txt
           grep -q "WorkBuddy Hub" /tmp/ver.txt
 
